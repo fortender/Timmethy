@@ -1,0 +1,57 @@
+@* Port of FrmSettings. Returns the selected simulator mode or null when cancelled. *@
+
+@if (_completion is not null)
+{
+    <DialogWindow Title="Settings" Width="264" OnCancel="() => Close(null)">
+        <div class="settings">
+            <fieldset class="settings-group">
+                <legend>Simulator Mode</legend>
+                @foreach (SimulatorMode mode in Enum.GetValues<SimulatorMode>())
+                {
+                    <label class="settings-mode">
+                        <input type="radio" name="simulator-mode" checked="@(mode == _selectedMode)"
+                               @onchange="() => _selectedMode = mode" />
+                        @mode Mode (@mode.GetDescription())
+                    </label>
+                }
+            </fieldset>
+            <div class="settings-buttons">
+                <button type="button" class="win-button with-icon" @onclick="() => Close(_selectedMode)">
+                    <img src="icons/Accept-icon.png" alt="" /> Apply
+                </button>
+                <button type="button" class="win-button with-icon" @onclick="() => Close(null)">
+                    <img src="icons/Delete-icon.png" alt="" /> Cancel
+                </button>
+                <button type="button" class="win-button with-icon" @onclick="() => _showAbout = true">
+                    <img src="icons/Help-icon.png" alt="" /> About
+                </button>
+            </div>
+        </div>
+    </DialogWindow>
+
+    @if (_showAbout)
+    {
+        <AboutDialog OnClose="() => _showAbout = false" />
+    }
+}
+
+@code {
+    private TaskCompletionSource<SimulatorMode?>? _completion;
+    private SimulatorMode _selectedMode;
+    private bool _showAbout;
+
+    public Task<SimulatorMode?> ShowAsync(SimulatorMode currentMode) {
+        _selectedMode = currentMode;
+        _showAbout = false;
+        _completion = new TaskCompletionSource<SimulatorMode?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StateHasChanged();
+        return _completion.Task;
+    }
+
+    private void Close(SimulatorMode? result) {
+        TaskCompletionSource<SimulatorMode?>? completion = _completion;
+        _completion = null;
+        completion?.TrySetResult(result);
+        StateHasChanged();
+    }
+}

@@ -1,0 +1,109 @@
+@* Port of FrmRamCellEditor ("Edit RAM Entry"). *@
+
+@if (_completion is not null)
+{
+    <DialogWindow Title="Edit RAM Entry" Width="369" OnCancel="() => Close(RamCellEditorResult.Cancel)"
+                  InitialFocus="() => _loInput">
+        <div class="ram-editor">
+            <div class="ram-editor-captions">
+                <span class="ram-editor-caption-address">Address</span>
+                <span class="ram-editor-caption-data">Data</span>
+            </div>
+            <div class="ram-editor-band">
+                <div class="ram-editor-address">@_address.ToString("000") :</div>
+                <div class="ram-editor-field">
+                    <label for="ram-editor-hi">Hi</label>
+                    <input id="ram-editor-hi" class="ram-editor-input" maxlength="2" inputmode="numeric"
+                           value="@_hi" @oninput="e => _hi = DigitsOnly(e.Value)" @onkeydown="ApplyOnEnter" />
+                </div>
+                <div class="ram-editor-field">
+                    <label for="ram-editor-lo">Lo</label>
+                    <input id="ram-editor-lo" class="ram-editor-input lo" maxlength="3" inputmode="numeric"
+                           value="@_lo" @oninput="e => _lo = DigitsOnly(e.Value)" @onkeydown="ApplyOnEnter" @ref="_loInput" />
+                </div>
+            </div>
+            <div class="ram-editor-macro">
+                <select aria-label="Macro" value="@SelectedMacro" @onchange="OnMacroSelected">
+                    @if (SelectedMacro == "")
+                    {
+                        <option value=""></option>
+                    }
+                    @foreach ((int id, string name) in _macros)
+                    {
+                        <option value="@id">@($"{id:00}: {(name == "fetch" ? null : name)}")</option>
+                    }
+                </select>
+            </div>
+            <div class="ram-editor-buttons">
+                <button type="button" class="win-button with-icon" @onclick="Apply">
+                    <img src="icons/Accept-icon.png" alt="" /> Apply
+                </button>
+                <button type="button" class="win-button" @onclick="() => Close(RamCellEditorResult.SetZero)">00 000</button>
+                <button type="button" class="win-button with-icon" @onclick="() => Close(RamCellEditorResult.Cancel)">
+                    <img src="icons/Delete-icon.png" alt="" /> Cancel
+                </button>
+            </div>
+        </div>
+    </DialogWindow>
+}
+
+@code {
+    private TaskCompletionSource<RamCellEditorResult>? _completion;
+    private IReadOnlyList<(int Id, string Name)> _macros = [];
+    private int _address;
+    private string _hi = "";
+    private string _lo = "";
+    private ElementReference? _loInput;
+
+    /// <summary>Gets the entered High-Code (valid after the editor returned <see cref="RamCellEditorResult.Apply" />).</summary>
+    public int HiCode => ParseCode(_hi);
+
+    /// <summary>Gets the entered Low-Code (valid after the editor returned <see cref="RamCellEditorResult.Apply" />).</summary>
+    public int LoCode => ParseCode(_lo);
+
+    /// <summary>
+    ///     Shows the editor for a RAM cell.
+    /// </summary>
+    /// <param name="address">The address of the RAM cell.</param>
+    /// <param name="value">The current value of the RAM cell.</param>
+    /// <param name="macros">All defined macros (macro id = micro address / 10, name).</param>
+    public Task<RamCellEditorResult> ShowAsync(int address, int value, IReadOnlyList<(int Id, string Name)> macros) {
+        _address = address;
+        _hi = (value / 1000).ToString("00");
+        _lo = (value % 1000).ToString("000");
+        _macros = macros;
+        _completion = new TaskCompletionSource<RamCellEditorResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StateHasChanged();
+        return _completion.Task;
+    }
+
+    private string SelectedMacro {
+        get {
+            int hi = HiCode;
+            return _macros.Any(m => m.Id == hi) ? hi.ToString() : "";
+        }
+    }
+
+    private void OnMacroSelected(ChangeEventArgs e) {
+        if (int.TryParse(e.Value?.ToString(), out int id))
+            _hi = id.ToString("00");
+    }
+
+    private void Apply() => Close(RamCellEditorResult.Apply);
+
+    // The form's AcceptButton: Enter in a text box applies the entry
+    private void ApplyOnEnter(KeyboardEventArgs e) {
+        if (e.Key == "Enter") Apply();
+    }
+
+    private void Close(RamCellEditorResult result) {
+        TaskCompletionSource<RamCellEditorResult>? completion = _completion;
+        _completion = null;
+        completion?.TrySetResult(result);
+        StateHasChanged();
+    }
+
+    private static string DigitsOnly(object? value) => new((value?.ToString() ?? "").Where(char.IsAsciiDigit).ToArray());
+
+    private static int ParseCode(string text) => int.TryParse(text, out int code) ? code : 0;
+}

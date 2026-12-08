@@ -6,9 +6,11 @@
 
 using System;
 using System.Collections.Generic;
-using Timmethy.Core.Memory;
 
 namespace Timmethy.Core {
+    // Declared inside the namespace so that Memory<T> wins over System.Memory<T>
+    using Timmethy.Core.Memory;
+
     /// <summary>
     ///     Initiates and manages the recording of new macros.
     /// </summary>
@@ -44,7 +46,7 @@ namespace Timmethy.Core {
                 throw new Exception("Is already recording");
             Current = new MacroRecording(_simulator, id, name);
             IsRecording = true;
-            if (_redirectingEventHandlers.Count < 1) return;
+            if (_redirectingEventHandlers == null || _redirectingEventHandlers.Count < 1) return;
             foreach (EventHandler handler in _redirectingEventHandlers)
                 Current.PositionChanged += handler;
         }
@@ -78,7 +80,7 @@ namespace Timmethy.Core {
             remove {
                 if (IsRecording)
                     Current.PositionChanged -= value;
-                _redirectingEventHandlers.Remove(value);
+                _redirectingEventHandlers?.Remove(value);
             }
         }
 

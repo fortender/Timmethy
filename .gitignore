@@ -274,3 +274,5 @@ packages.config
 # Class diagrams
 *.cd
 samples/
+# Legacy files written by the desktop version, used as test fixtures
+!Timmethy.Core.Tests/TestData/*

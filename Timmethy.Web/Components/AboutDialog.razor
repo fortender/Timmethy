@@ -1,0 +1,40 @@
+@* Port of FrmAbout. *@
+
+<DialogWindow Title="About" Width="381" OnCancel="OnClose" InitialFocus="() => _closeButton">
+    <div class="about">
+        <div class="about-text">
+            <p>
+                This project is adapted from Peter Dauscher's Johnny, a Open Source Simplified Von Neumann Computer Simulator.
+                I orientated on his layout and design because I wanted Johnny users to be able to easily work into my advanced version.
+                I added a few more microcommands and also a basis register which enables you to simulate indexed addressing.
+                You are able to switch between the Johnny standard modes such as Bonsai.
+            </p>
+            <p>
+                Most of the icons are downloaded a few of those are modified by me.
+                The current logo is designed by myself.
+            </p>
+        </div>
+        <img class="about-license-image" src="images/by-nc-sa.eu.png" alt="Creative Commons BY-NC-SA" />
+        <p class="about-link">
+            Timmethy by Tim Gubener is licensed under a<br />
+            <a href="http://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License</a>.
+        </p>
+        <p class="about-link">
+            Based on a work at<br />
+            <a href="http://www.inf-schule.de/rechner/johnny" target="_blank" rel="noopener">http://www.inf-schule.de/rechner/johnny</a>.
+        </p>
+        <p class="about-link">
+            Icons' copyright goes all to<br />
+            <a href="http://www.doublejdesign.co.uk/" target="_blank" rel="noopener">http://www.doublejdesign.co.uk/</a>
+        </p>
+        <div class="about-buttons">
+            <button type="button" class="win-button" @ref="_closeButton" @onclick="OnClose">Close</button>
+        </div>
+    </div>
+</DialogWindow>
+
+@code {
+    private ElementReference? _closeButton;
+
+    [Parameter] public EventCallback OnClose { get; set; }
+}

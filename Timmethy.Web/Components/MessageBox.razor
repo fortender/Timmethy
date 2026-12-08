@@ -1,0 +1,54 @@
+@* Replacement for System.Windows.Forms.MessageBox. Usage: var result = await messageBox.ShowAsync(...); *@
+
+@if (_request is not null)
+{
+    <DialogWindow Title="@_request.Title" Width="420" OnCancel="Cancel" InitialFocus="() => _defaultButton">
+        <div class="messagebox">
+            <div class="messagebox-content">
+                <span class="messagebox-icon @_request.Icon.ToString().ToLowerInvariant()" aria-hidden="true"></span>
+                <div class="messagebox-text">@_request.Text</div>
+            </div>
+            <div class="messagebox-buttons">
+                @if (_request.Buttons == MessageBoxButtons.YesNo)
+                {
+                    <button type="button" class="win-button" @ref="_defaultButton" @onclick="() => Close(MessageBoxResult.Yes)">Yes</button>
+                    <button type="button" class="win-button" @onclick="() => Close(MessageBoxResult.No)">No</button>
+                }
+                else
+                {
+                    <button type="button" class="win-button" @ref="_defaultButton" @onclick="() => Close(MessageBoxResult.OK)">OK</button>
+                }
+            </div>
+        </div>
+    </DialogWindow>
+}
+
+@code {
+    private sealed record Request(string Text, string Title, MessageBoxButtons Buttons, MessageBoxIcon Icon, TaskCompletionSource<MessageBoxResult> Completion);
+
+    private readonly Queue<Request> _pending = new();
+    private Request? _request;
+    private ElementReference? _defaultButton;
+
+    public Task<MessageBoxResult> ShowAsync(string text, string title,
+        MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.Information) {
+        var request = new Request(text, title, buttons, icon,
+            new TaskCompletionSource<MessageBoxResult>(TaskCreationOptions.RunContinuationsAsynchronously));
+        if (_request is null)
+            _request = request;
+        else
+            _pending.Enqueue(request);
+        StateHasChanged();
+        return request.Completion.Task;
+    }
+
+    private void Cancel() => Close(_request?.Buttons == MessageBoxButtons.YesNo ? MessageBoxResult.No : MessageBoxResult.OK);
+
+    private void Close(MessageBoxResult result) {
+        Request? request = _request;
+        _request = _pending.Count > 0 ? _pending.Dequeue() : null;
+        _defaultButton = null;
+        request?.Completion.TrySetResult(result);
+        StateHasChanged();
+    }
+}

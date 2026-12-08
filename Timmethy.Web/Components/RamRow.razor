@@ -1,0 +1,30 @@
+@* One row of the RAM grid. Only re-renders when its displayed values change (1000 rows). *@
+
+<tr data-row="@Address" class="@(Selected ? "selected" : null)" @onclick="() => OnClick.InvokeAsync(Address)">
+    <td class="row-header">@(Selected ? "▶" : null)</td>
+    <td>@Address.ToString("000"):</td>
+    <td>@((Value / 1000).ToString("00"))</td>
+    <td>@((Value % 1000).ToString("000"))</td>
+    <td>@MacroName</td>
+    <td>@(Value / 1000 > 0 ? (Value % 1000).ToString("000") : null)</td>
+</tr>
+
+@code {
+    private (int Value, string? MacroName, bool Selected)? _rendered;
+
+    [Parameter] public int Address { get; set; }
+    [Parameter] public int Value { get; set; }
+    [Parameter] public string? MacroName { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public EventCallback<int> OnClick { get; set; }
+
+    // The first render always happens (ShouldRender is not consulted for it)
+    protected override void OnInitialized() => _rendered = (Value, MacroName, Selected);
+
+    protected override bool ShouldRender() {
+        var current = (Value, MacroName, Selected);
+        if (_rendered == current) return false;
+        _rendered = current;
+        return true;
+    }
+}

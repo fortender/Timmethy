@@ -5,17 +5,25 @@
 // ----------------------------------------------------------------
 
 using System;
-using System.ComponentModel;
-using System.Timers;
+using System.Threading;
+using System.Threading.Tasks;
 using Timmethy.Core.Helpers;
-using Timmethy.Core.Memory;
 using Timmethy.Core.Memory.VisualizedCell;
 
 namespace Timmethy.Core {
+    // Declared inside the namespace so that Memory<T> wins over System.Memory<T>
+    using Timmethy.Core.Memory;
+
     /// <summary>
     ///     Provides execution support for instructions, macros and program(s).
     /// </summary>
     public class InstructionExecuter : PropertyChangedNotifier {
+        /// <summary>
+        ///     Maximum amount of instructions a single macro may execute before it is considered to never return to the
+        ///     fetch cycle (micro address 0). Prevents a faulty micro program from freezing the application.
+        /// </summary>
+        public const int MaxInstructionsPerMacro = 10000;
+
         private readonly IMemoryCellInfoProvider<MicroOperationCell> _cellContainer;
         private readonly object _lockObj = new object();
         private int _position;
@@ -72,8 +80,13 @@ namespace Timmethy.Core {
             lock (_lockObj)
             {
                 ExecuteCurrent();
-                while (Position != 0)
+                for (var executed = 1; Position != 0; executed++)
+                {
+                    if (executed >= MaxInstructionsPerMacro)
+                        throw new InvalidOperationException(
+                            $"The macro did not return to micro address 0 within {MaxInstructionsPerMacro} instructions.");
                     ExecuteCurrent();
+                }
                 OnMacroExecuted(); //obsolete/not needed anymore
             }
         }
@@ -92,63 +105,86 @@ namespace Timmethy.Core {
 
         #region Program Execution
 
+        private CancellationTokenSource _programExecution;
+        private int _macroExecutionInterval;
+
         /// <summary>
-        ///     Wraps a timer to enable the wanted macro execution delay.
+        ///     Starts the program execution: a macro is executed every <paramref name="interval" /> milliseconds until
+        ///     <see cref="StopProgram" /> is called (e.g. by the "stop" instruction).
+        ///     The macros are executed on the caller's synchronization context (the UI thread).
         /// </summary>
-        private static class ProgramExecutionTimer {
-            private static Timer _executionTimer;
-
-            /// <summary>
-            ///     Gets or sets the macro execution interval.
-            /// </summary>
-            public static double Interval {
-                get { return _executionTimer.Interval; }
-                set { _executionTimer.Interval = value; }
-            }
-
-            /// <summary>
-            ///     Starts the program execution.
-            /// </summary>
-            /// <param name="instructionExecuter">The instruction executer instance.</param>
-            /// <param name="interval">The macro execution interval.</param>
-            /// <param name="synchronizingObject">The object that the timer is synchronizing with.</param>
-            public static void Start(InstructionExecuter instructionExecuter, int interval,
-                ISynchronizeInvoke synchronizingObject) {
-                _executionTimer = new Timer {
-                    SynchronizingObject = synchronizingObject,
-                    Interval = interval
-                };
-                _executionTimer.Elapsed += (sender, e) => instructionExecuter.ExecuteMacro();
-                _executionTimer.Start();
-            }
-
-            /// <summary>
-            ///     Stops the program execution.
-            /// </summary>
-            public static void Stop() {
-                if (_executionTimer == null) return;
-                _executionTimer.Stop();
-                _executionTimer.Dispose();
-            }
-        }
-
-        public void StartProgram(int interval, ISynchronizeInvoke synchronizingObject) {
+        /// <param name="interval">The macro execution interval in milliseconds.</param>
+        public void StartProgram(int interval) {
             if (IsExecutingProgram) return;
-            ProgramExecutionTimer.Start(this, interval, synchronizingObject);
+            _macroExecutionInterval = Math.Max(1, interval);
+            _programExecution = new CancellationTokenSource();
             IsExecutingProgram = true;
+            _ = RunProgramAsync(_programExecution.Token);
         }
 
+        /// <summary>
+        ///     Stops the program execution.
+        /// </summary>
         public void StopProgram() {
             if (!IsExecutingProgram) return;
-            ProgramExecutionTimer.Stop();
+            _programExecution.Cancel();
+            _programExecution.Dispose();
+            _programExecution = null;
             IsExecutingProgram = false;
         }
 
+        /// <summary>
+        ///     Changes the macro execution interval of a running program.
+        /// </summary>
+        /// <param name="interval">The macro execution interval in milliseconds.</param>
         public void ChangeMacroExecutionInterval(int interval) {
-            ProgramExecutionTimer.Interval = interval;
+            _macroExecutionInterval = Math.Max(1, interval);
         }
 
-        public bool IsExecutingProgram { private set; get; }
+        private bool _isExecutingProgram;
+
+        /// <summary>
+        ///     Gets whether a program is currently executed.
+        /// </summary>
+        public bool IsExecutingProgram {
+            private set {
+                if (_isExecutingProgram == value) return;
+                _isExecutingProgram = value;
+                RaisePropertyChanged(nameof(IsExecutingProgram));
+            }
+            get { return _isExecutingProgram; }
+        }
+
+        private async Task RunProgramAsync(CancellationToken cancellationToken) {
+            try
+            {
+                while (true)
+                {
+                    await Task.Delay(_macroExecutionInterval, cancellationToken);
+                    ExecuteMacro();
+                    // "stop" cancels the token while the macro is executed
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // Program was stopped
+            }
+            catch (Exception ex)
+            {
+                StopProgram();
+                OnProgramFaulted(ex);
+            }
+        }
+
+        /// <summary>
+        ///     Occurs when the program execution was aborted because an instruction failed.
+        /// </summary>
+        public event EventHandler<ProgramFaultedEventArgs> ProgramFaulted;
+
+        protected virtual void OnProgramFaulted(Exception exception) {
+            ProgramFaulted?.Invoke(this, new ProgramFaultedEventArgs(exception));
+        }
 
         #endregion
 
@@ -183,5 +219,16 @@ namespace Timmethy.Core {
         }
 
         #endregion
+    }
+
+    /// <summary>
+    ///     Provides the exception that aborted a program execution.
+    /// </summary>
+    public class ProgramFaultedEventArgs : EventArgs {
+        public ProgramFaultedEventArgs(Exception exception) {
+            Exception = exception;
+        }
+
+        public Exception Exception { get; }
     }
 }

@@ -1,0 +1,44 @@
+@* A modal window frame (title bar + content) replacing the WinForms ShowDialog() forms. *@
+@inject IJSRuntime JS
+
+<div class="modal-overlay">
+    <div class="window" style="width:@(Width)px" role="dialog" aria-modal="true" aria-label="@Title"
+         tabindex="-1" @ref="_window" @onkeydown="OnKeyDown">
+        <div class="window-titlebar">
+            <img src="favicon.png" alt="" class="window-icon" />
+            <span class="window-title">@Title</span>
+            @if (OnCancel.HasDelegate)
+            {
+                <button type="button" class="window-close" title="Close" @onclick="OnCancel">&#x2715;</button>
+            }
+        </div>
+        <div class="window-body">
+            @ChildContent
+        </div>
+    </div>
+</div>
+
+@code {
+    private ElementReference _window;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public int Width { get; set; } = 380;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Invoked by Escape and the close button (the form's CancelButton).</summary>
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    /// <summary>Element that receives the focus when the window opens. Defaults to the window itself.</summary>
+    [Parameter] public Func<ElementReference?>? InitialFocus { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender) {
+        if (!firstRender) return;
+        ElementReference target = InitialFocus?.Invoke() ?? _window;
+        await JS.InvokeVoidAsync("timmethy.focus", target);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e) {
+        if (e.Key == "Escape" && OnCancel.HasDelegate)
+            await OnCancel.InvokeAsync();
+    }
+}

@@ -1,0 +1,26 @@
+@* One row of the micro code grid. Only re-renders when its displayed values change. *@
+
+<tr data-row="@Address" class="@(Selected ? "selected" : null)">
+    <td>@Address</td>
+    <td>@MacroName</td>
+    <td>@InstructionName</td>
+</tr>
+
+@code {
+    private (string? MacroName, string InstructionName, bool Selected)? _rendered;
+
+    [Parameter] public int Address { get; set; }
+    [Parameter] public string? MacroName { get; set; }
+    [Parameter] public string InstructionName { get; set; } = "";
+    [Parameter] public bool Selected { get; set; }
+
+    // The first render always happens (ShouldRender is not consulted for it)
+    protected override void OnInitialized() => _rendered = (MacroName, InstructionName, Selected);
+
+    protected override bool ShouldRender() {
+        var current = (MacroName, InstructionName, Selected);
+        if (_rendered == current) return false;
+        _rendered = current;
+        return true;
+    }
+}

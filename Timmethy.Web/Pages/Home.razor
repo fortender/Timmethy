@@ -1,0 +1,147 @@
+@page "/"
+@using static Timmethy.Core.Register.Type
+
+<PageTitle>Timmethy</PageTitle>
+
+@* Port of FrmMain. The layout keeps the absolute coordinates of the WinForms designer (1008 x 712). *@
+<div class="timmethy">
+    @* ---------------------------------------------------------------- toolbar *@
+    <div class="toolbar">
+        <div class="groupbox" style="@Box(8, 6, 105, 68)">
+            <div class="groupbox-frame"></div>
+            <span class="groupbox-caption">Project</span>
+            <IconButton X="8" Y="17" Icon="Folder-Open" Title="Load project" OnClick="() => OpenFilePickerAsync(PersistenceFileType.Project)" />
+            <IconButton X="51" Y="17" Icon="Save" Title="Save project" OnClick="() => SaveAsync(PersistenceFileType.Project)" />
+        </div>
+
+        <div class="groupbox" style="@Box(145, 6, 408, 68)">
+            <div class="groupbox-frame"></div>
+            <span class="groupbox-caption">Macro Code</span>
+            <IconButton X="6" Y="18" Icon="File-New" Title="Clear RAM" OnClick="ResetMacroCode" />
+            <IconButton X="49" Y="18" Icon="Folder-Open" Title="Load macro code (RAM)" OnClick="() => OpenFilePickerAsync(PersistenceFileType.MacroCode)" />
+            <IconButton X="92" Y="18" Icon="Save" Title="Save macro code (RAM)" OnClick="() => SaveAsync(PersistenceFileType.MacroCode)" />
+            <IconButton X="145" Y="18" Icon="Arrow-Right" Title="Execute macro" OnClick="MacroStep" />
+            <IconButton X="188" Y="18" Icon="Double-Arrow-Right" Title="Run program" Pressed="Executer.IsExecutingProgram" OnClick="RunProgram" />
+            <input type="range" class="delay-slider" style="@Box(234, 20, 76, 26)" min="1" max="10" step="1"
+                   value="@_delay" @oninput="OnDelayChanged" title="Delay between macros" aria-label="Delay between macros" />
+            <span class="delay-label" style="@Pos(258, 48)">@DelayText</span>
+            <IconButton X="313" Y="18" Icon="Pause" Title="Pause program" OnClick="PauseProgram" />
+            <IconButton X="356" Y="18" Icon="Reload" Title="Reset registers" OnClick="ResetRegisters" />
+        </div>
+
+        @if (_showControlUnit)
+        {
+            <div class="groupbox" style="@Box(587, 6, 353, 68)">
+                <div class="groupbox-frame"></div>
+                <span class="groupbox-caption">Micro Code</span>
+                <IconButton X="6" Y="18" Icon="Folder-Open-Micro" Title="Load micro code" OnClick="() => OpenFilePickerAsync(PersistenceFileType.MicroCode)" />
+                <IconButton X="49" Y="18" Icon="Save-Micro" Title="Save micro code" OnClick="() => SaveAsync(PersistenceFileType.MicroCode)" />
+                <IconButton X="92" Y="18" Icon="Arrow-Right-Micro" Title="Execute micro instruction" OnClick="MicroStep" />
+                <IconButton X="145" Y="18" Icon="@(_recorder.IsRecording ? "Stop" : "Record")"
+                            Title="@(_recorder.IsRecording ? "Stop recording" : "Record macro")"
+                            Pressed="_recorder.IsRecording" OnClick="ToggleRecordingAsync" />
+                <label class="record-label" style="@Pos(195, 33)" for="record-macro-address">uAd/Op</label>
+                <input id="record-macro-address" type="number" class="win-textbox record-address" style="@Box(242, 30, 46, 20)"
+                       min="10" max="@(_simulator.MicroProgramMemory.Length - 10)" value="@_recordMacroAddress"
+                       @onchange="OnRecordAddressChanged" disabled="@_recorder.IsRecording" />
+                <input type="text" class="win-textbox" style="@Box(294, 30, 51, 20)" value="@_recordMacroName"
+                       @onchange="OnRecordNameChangedAsync" disabled="@_recorder.IsRecording" aria-label="Macro name" />
+            </div>
+        }
+
+        <IconButton X="951" Y="24" Icon="Settings" Title="Settings" OnClick="ShowSettingsAsync" />
+    </div>
+
+    @* ---------------------------------------------------------------- simulator panel *@
+    <div class="main-panel" style="background-image:url('@PanelBackground')">
+        @* boxes drawn while a micro instruction button is executed (VisualizeButtonAction) *@
+        @foreach (Highlight h in ActiveHighlights)
+        {
+            <div class="highlight" style="@Box(h.X, h.Y, h.Width, h.Height) background:@h.Color"></div>
+        }
+
+        <button type="button" class="win-button toggle-cu @(_showControlUnit ? "pressed" : null)" style="@Box(599, 3, 43, 21)"
+                @onclick="ToggleControlUnit">@(_showControlUnit ? "Hide" : "Show")</button>
+
+        @* custom bus values *@
+        <input type="text" class="bus-input" style="@Box(26, 38, 70, 32)" inputmode="numeric" aria-label="Address bus value"
+               value="@_addressBusInput" @oninput="e => _addressBusInput = DigitsOnly(e.Value)" @onkeydown="e => OnBusKeyDown(e, AB)" />
+        <button type="button" class="win-button bus-set" style="@Box(97, 26, 13, 55)" title="Set address bus" @onclick="() => SetBusValue(AB)"></button>
+        <input type="text" class="bus-input" style="@Box(26, 587, 70, 32)" inputmode="numeric" aria-label="Data bus value"
+               value="@_dataBusInput" @oninput="e => _dataBusInput = DigitsOnly(e.Value)" @onkeydown="e => OnBusKeyDown(e, DB)" />
+        <button type="button" class="win-button bus-set" style="@Box(97, 576, 13, 55)" title="Set data bus" @onclick="() => SetBusValue(DB)"></button>
+
+        @* register values *@
+        <span class="panel-label" style="@Pos(421, 40)">@Format(_simulator.Registers[AB], "000")</span>
+        <span class="panel-label" style="@Pos(421, 588)">@Format(_simulator.Registers[DB], "00 000")</span>
+        <span class="panel-label" style="@Pos(165, 107)">@Format(_simulator.Registers[AB], "000")</span>
+        <span class="panel-label" style="@Pos(149, 463)">@Format(_simulator.RandomAccessMemory[_simulator.Registers[AB]], "00 000")</span>
+        <span class="panel-label" style="@Pos(843, 287)">@Format(_simulator.Registers[ACC], "00 000")</span>
+        <div class="acc-zero @(_simulator.Registers[ACC] == 0 ? "on" : null)" style="@Box(767, 267, 30, 26)" title="Accumulator = 0"></div>
+
+        @if (_showControlUnit)
+        {
+            <span class="panel-label hi-code" style="@Pos(435, 204)">@Format(_simulator.Registers[IR] / 1000, "00")</span>
+            <span class="panel-label lo-code" style="@Pos(470, 204)">@Format(_simulator.Registers[IR] % 1000, "000")</span>
+            <span class="panel-label" style="@Pos(632, 204)">@Format(_simulator.Registers[PC], "000")</span>
+            <span class="panel-label" style="@Pos(434, 336)">@Format(_simulator.Registers[IR] / 1000, "00")</span>
+            <span class="panel-label" style="@Pos(486, 336)">@(Executer.Position % 10)</span>
+            <span class="panel-label small" style="@Pos(435, 533)">@CurrentInstructionName</span>
+            @if (!IsHiddenByMode("br"))
+            {
+                <span class="panel-label" style="@Pos(633, 428)">@Format(_simulator.Registers[BR], "000")</span>
+            }
+
+            <div id="micro-grid" class="grid micro-grid" style="@Box(429, 375, 154, 149)">
+                <table>
+                    <tbody>
+                        @for (var i = 0; i < _simulator.MicroProgramMemory.Length; i++)
+                        {
+                            MicroOperationCellView cell = MicroCell(i);
+                            <MicroCodeRow @key="i" Address="i" MacroName="@cell.MacroName" InstructionName="@cell.InstructionName"
+                                          Selected="i == _selectedMicroRow" />
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @* micro instruction buttons *@
+        @foreach (MicroButton button in VisibleMicroButtons)
+        {
+            <button type="button" class="win-button micro-button" style="@Box(button.X, button.Y, button.Width, 28)"
+                    @onclick="() => ExecuteMicroCommandAsync(button)">@button.Operation</button>
+        }
+
+        @* RAM *@
+        <div id="ram-grid" class="grid ram-grid" style="@Box(72, 143, 235, 312)">
+            <table>
+                <thead>
+                    <tr><th class="row-header"></th><th>Adr</th><th>Hi</th><th>Lo</th><th>Asm</th><th>Opnd</th></tr>
+                </thead>
+                <tbody>
+                    @for (var i = 0; i < _simulator.RandomAccessMemory.Length; i++)
+                    {
+                        int value = _simulator.RandomAccessMemory[i];
+                        <RamRow @key="i" Address="i" Value="value" MacroName="@RamMacroName(value)" Selected="i == _selectedRamRow"
+                                OnClick="_ramRowClicked" />
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @* blocks user interaction while a micro instruction is visualized *@
+    @if (_visualizing)
+    {
+        <div class="interaction-blocker"></div>
+    }
+</div>
+
+<InputFile @ref="_projectFileInput" class="hidden-file-input" accept=".tproj" OnChange="e => LoadAsync(e, PersistenceFileType.Project)" />
+<InputFile @ref="_macroCodeFileInput" class="hidden-file-input" accept=".tram" OnChange="e => LoadAsync(e, PersistenceFileType.MacroCode)" />
+<InputFile @ref="_microCodeFileInput" class="hidden-file-input" accept=".tmpm" OnChange="e => LoadAsync(e, PersistenceFileType.MicroCode)" />
+
+<RamCellEditor @ref="_ramCellEditor" />
+<SettingsDialog @ref="_settingsDialog" />
+<MessageBox @ref="_messageBox" />

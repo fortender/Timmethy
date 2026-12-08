@@ -7,7 +7,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Linq;
 
 namespace Timmethy.Core.Memory.VisualizedCell {
@@ -65,8 +64,10 @@ namespace Timmethy.Core.Memory.VisualizedCell {
         void IMemoryCellDereferencer.DereferenceCell(int index) {
             lock (_visualizedCellReferences)
             {
-                // TODO: Check if ignoring an inexistent index can cause wrong disposing
-                _visualizedCellReferences.Remove(index);
+                // Only remove dead references: the cell might already have been replaced by a new live instance
+                WeakReference reference;
+                if (_visualizedCellReferences.TryGetValue(index, out reference) && reference.Target == null)
+                    _visualizedCellReferences.Remove(index);
                 //Debug.Print("cell:{0} removed!", index);
             }
         }
@@ -77,10 +78,15 @@ namespace Timmethy.Core.Memory.VisualizedCell {
                     throw new IndexOutOfRangeException(nameof(index));
                 lock (_visualizedCellReferences)
                 {
-                    if (_visualizedCellReferences.ContainsKey(index))
-                        return (TVisualizedCell) _visualizedCellReferences[index].Target;
+                    WeakReference reference;
+                    var existing = _visualizedCellReferences.TryGetValue(index, out reference)
+                        ? (TVisualizedCell) reference.Target
+                        : null;
+                    if (existing != null)
+                        return existing;
+                    // Either not created yet or already collected (but not finalized yet)
                     TVisualizedCell cell = CreateVisualizedCellFrom(index);
-                    _visualizedCellReferences.Add(index, new WeakReference(cell));
+                    _visualizedCellReferences[index] = new WeakReference(cell);
                     return cell;
                 }
             }

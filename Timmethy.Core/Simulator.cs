@@ -9,12 +9,14 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using Timmethy.Core.Configuration;
 using Timmethy.Core.Helpers;
-using Timmethy.Core.Memory;
 using Timmethy.Core.Memory.VisualizedCell;
 using Timmethy.Core.Register;
 using static Timmethy.Core.Register.Type;
 
 namespace Timmethy.Core {
+    // Declared inside the namespace so that Memory<T> wins over System.Memory<T>
+    using Timmethy.Core.Memory;
+
     /// <summary>
     ///     Creates, provides and manages all necessairy components.
     /// </summary>
@@ -135,7 +137,7 @@ namespace Timmethy.Core {
             ops.AddInstruction("db->ins", () => Registers[IR] = Registers[DB]);
             ops.AddInstruction("ins->ab", () => Registers[AB] = Registers[IR].GetLoCode());
             ops.AddInstruction("ins->mc",
-                () => VisualizedMicroProgramMemory.Executer.Position = VisualizedRegisters[(int) IR].Hi*10);
+                () => VisualizedMicroProgramMemory.Executer.Position = Registers[IR].GetHiCode()*10);
             //
             ops.AddInstruction("mc:=0", () => VisualizedMicroProgramMemory.Executer.Position = 0);
             ops.AddInstruction("pc->ab", () => Registers[AB] = Registers[PC]);
