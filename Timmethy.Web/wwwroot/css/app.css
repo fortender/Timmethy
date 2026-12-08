@@ -29,13 +29,19 @@ html, body {
     color: #000;
 }
 
+/* The window has a fixed size. On screens narrower than the window the page itself scrolls
+   (a flex-centered child would be cut off on the left and could not be scrolled to). */
 .desktop {
-    display: flex;
-    justify-content: center;
-    align-items: flex-start;
+    width: max-content;
+    min-width: 100%;
     min-height: 100vh;
     padding: 16px;
-    overflow-x: auto;
+}
+
+@media (max-width: 1040px) {
+    .desktop {
+        padding: 0;
+    }
 }
 
 .loading {
@@ -62,7 +68,7 @@ html, body {
 
 .timmethy {
     position: relative;
-    flex: none;
+    margin: 0 auto;
     width: 1008px;
     height: 712px;
     background: var(--control);
@@ -72,6 +78,11 @@ html, body {
 
 .timmethy input {
     user-select: text;
+}
+
+/* Tapping a button quickly several times (e.g. micro steps) must not zoom the page */
+.timmethy button, .window button {
+    touch-action: manipulation;
 }
 
 .toolbar {
